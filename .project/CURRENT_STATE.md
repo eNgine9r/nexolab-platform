@@ -29,6 +29,10 @@
 
 Offline fixture tests exercised the switch, rejection and recovery paths. With synthetic input, the installed Docker Compose rendered the intended single change for both an absent and a zero setting without any Docker daemon access. These checks do not confirm a site sign-in. Nothing was activated.
 
+## 2026-12-29 — Object storage build dependencies for the P0 gate (#2531)
+
+VersityGW retains its application revision and runtime contract. Update only the Go SDK and x/net build pins. Verified both official toolchain checksums and eight storage contract tests. The two previous artifact sets each showed six fixable object-storage HIGH entries.
+
 ## 2026-12-16 — Telemetry Service image review (#2508)
 
 The five saved reports from run `49659227217` reproduced one policy failure, `CVE-2026-91094` in `dpkg 1.22.22` for `telemetry-service`. Adding only that entry through 2026-12-24 inclusive let all five reports pass. A change in version, package, CVE, image, severity to CRITICAL or a known fix still blocks. No earlier exception was changed. This replay does not change the original run or replace fresh CI.

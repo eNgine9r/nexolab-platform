@@ -68,6 +68,15 @@
     "checks": "Local build k5803vjrkmz2P5BFP9pig. 177 focused front-end and kiosk tests, 178 backend tests, 7 Chromium cases on synthetic sessions and original kiosk assets. Overlay verified separately.",
     "next": "Real Wi-Fi, trusted local HTTPS and site acceptance in #2467 remain blocked. No production, hardware or network write."
   },
+  "p0_2531": {
+    "timestamp": "2026-12-29T07:57:21Z",
+    "issue": 2531,
+    "branch": "fix/2531-object-storage-sdk",
+    "outcome": "VersityGW retains its application revision and runtime contract. Update only the Go SDK and x/net build pins.",
+    "verification": "Verified both official toolchain checksums and eight storage contract tests. The two previous artifact sets each showed six fixable object-storage HIGH entries.",
+    "blocker": "A fresh image report and CI are required. The 18 expired telemetry exceptions and new findings need independent review. No automatic renewal or installation.",
+    "next": "Compare the new storage CI report with runs 52475881117 and 52476255550."
+  },
   "door_stand_2463": {
     "branch": "feat/2463-session-door-stand",
     "controller_source": "d7f21ce23f1d1be06f7e4944c7b0d7841cb9f3cb",

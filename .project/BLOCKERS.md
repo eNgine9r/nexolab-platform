@@ -24,6 +24,10 @@ First activation completed on 2026-12-16 at 19:24:47 UTC. POLICY_ENABLED_30D, ex
 - Require at least one verified same-origin HTTPS entry. A Google redirect alone does not establish that the device cookie is relayed. Keep the gateway session unchanged. Signed-in Google acceptance and an actual return after idle time remain open.
 - Stop on a failed rollback. Never retry activation over existing device records without a separate revocation review.
 
+## 2026-12-29 — Object storage build dependencies for the P0 gate (#2531)
+
+A fresh image report and CI are required. The 18 expired telemetry exceptions and new findings need independent review. No automatic renewal or installation.
+
 ## 2026-12-16 — Telemetry Service image decision (#2508) and pending site checks (#2505)
 
 - The exact exception covers only `dpkg 1.22.22` and `CVE-2026-91094` in `telemetry-service` through 2026-12-24 inclusive. All 17 earlier entries are unchanged. Remove on a compatible fix, a missing finding or a change in risk. Review the fresh CI result independently of the successful replay of the five archived reports.

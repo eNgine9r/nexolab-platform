@@ -354,6 +354,20 @@
       "scope": "Canonical state only. Record runtime identities and deferred commissioning."
     },
     {
+      "issue": 2531,
+      "title": "Object storage build dependencies for the P0 gate",
+      "branch": "fix/2531-object-storage-sdk",
+      "lifecycle": "needs_validation",
+      "depends_on": [],
+      "scope": "VersityGW retains its application revision and runtime contract. Update only the Go SDK and x/net build pins.",
+      "evidence": {
+        "checks": {
+          "offline": "Verified both official toolchain checksums and eight storage contract tests. The two previous artifact sets each showed six fixable object-storage HIGH entries."
+        },
+        "pending": "A fresh image report and CI are required. The 18 expired telemetry exceptions and new findings need independent review. No automatic renewal or installation."
+      }
+    },
+    {
       "issue": 2481,
       "title": "Door programme release on the installed Telemetry schema",
       "branch": "release/2481-doors-schema-0039",

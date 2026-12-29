@@ -13,13 +13,14 @@ def test_versitygw_source_and_fixed_sdk_are_exact_for_both_architectures() -> No
     assert "VERSITYGW_VERSION=1.8.0" in DOCKERFILE
     assert "fd04bc1df2656298577b82667a4195c77f8c7563" in DOCKERFILE
     assert 'test "$(git rev-parse HEAD)" = "$VERSITYGW_COMMIT"' in DOCKERFILE
-    assert "GO_VERSION=1.27.4" in DOCKERFILE
-    assert "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840" in DOCKERFILE
-    assert "3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92" in DOCKERFILE
+    assert "GO_VERSION=1.27.5" in DOCKERFILE
+    assert "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91" in DOCKERFILE
+    assert "6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb" in DOCKERFILE
     assert "sha256sum -c -" in DOCKERFILE
     assert "GOTOOLCHAIN=local" in DOCKERFILE
     assert "CGO_ENABLED=0" in DOCKERFILE
-    assert "golang.org/x/net@v0.62.0" in DOCKERFILE
+    assert "golang.org/x/net@v0.64.0" in DOCKERFILE
+    assert r"golang.org/x/net[[:space:]]+v0\.64\.0[[:space:]]" in DOCKERFILE
     # #2269: CVE-2026-116591 is fixed in klauspost/compress 1.20.2; the built binary is checked for that version
     assert "github.com/klauspost/compress@v1.20.2" in DOCKERFILE
     assert "github.com/klauspost/compress[[:space:]]+v1\\.20\\.2[[:space:]]" in DOCKERFILE

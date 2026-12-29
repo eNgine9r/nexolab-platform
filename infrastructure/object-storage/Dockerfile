@@ -3,9 +3,9 @@ ARG TARGETARCH
 ARG BUILDARCH
 ARG VERSITYGW_VERSION=1.8.0
 ARG VERSITYGW_COMMIT=fd04bc1df2656298577b82667a4195c77f8c7563
-ARG GO_VERSION=1.27.4
-ARG GO_SHA256_AMD64=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
-ARG GO_SHA256_ARM64=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92
+ARG GO_VERSION=1.27.5
+ARG GO_SHA256_AMD64=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+ARG GO_SHA256_ARM64=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb
 ENV PATH="/usr/local/go/bin:$PATH" GOTOOLCHAIN=local CGO_ENABLED=0 GOMAXPROCS=2 GOFLAGS="-p=2"
 RUN set -eux; \
     case "$TARGETARCH" in amd64|arm64) ;; *) exit 64 ;; esac; \
@@ -30,7 +30,7 @@ WORKDIR /src
 # (CVE-2026-116591, #2269). No SDK, Git,
 # module downloader or network dependency enters the finished local runtime.
 RUN set -eux; \
-    go get golang.org/x/net@v0.62.0 github.com/klauspost/compress@v1.20.2; \
+    go get golang.org/x/net@v0.64.0 github.com/klauspost/compress@v1.20.2; \
     go mod download; \
     go mod verify; \
     mkdir /out; \
@@ -38,7 +38,7 @@ RUN set -eux; \
       -ldflags="-s -w -X=main.Version=${VERSITYGW_VERSION} -X=main.Build=${VERSITYGW_COMMIT}" \
       -o /out/versitygw ./cmd/versitygw; \
     go version -m /out/versitygw | grep -F "go${GO_VERSION}"; \
-    go version -m /out/versitygw | grep -E 'golang.org/x/net[[:space:]]+v0\.62\.0[[:space:]]'; \
+    go version -m /out/versitygw | grep -E 'golang.org/x/net[[:space:]]+v0\.64\.0[[:space:]]'; \
     go version -m /out/versitygw | grep -E 'github.com/klauspost/compress[[:space:]]+v1\.20\.2[[:space:]]'; \
     go version -m /out/versitygw | grep -F "GOARCH=${TARGETARCH}"; \
     if [ "$TARGETARCH" = "$BUILDARCH" ]; then /out/versitygw --version | grep -F "${VERSITYGW_VERSION}"; fi; \
