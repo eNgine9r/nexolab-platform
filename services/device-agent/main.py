@@ -737,8 +737,15 @@ class OfflineQueue:
 
 
 class AgentState:
+    # A clock correction is diagnostic only. Never gate offline sampling on NTP.
+    _CLOCK_STEP_SECONDS = 2.0
+
     def __init__(self) -> None:
         self.started_at = datetime.now(timezone.utc)
+        self._started_monotonic = time.monotonic()
+        self._clock_baseline = 0.0
+        self._clock_steps = 0
+        self._last_clock_step: dict[str, Any] | None = None
         self.mqtt_connected = False
         self.last_sample_at: str | None = None
         self.last_publish_at: str | None = None
@@ -750,6 +757,27 @@ class AgentState:
         with self._lock:
             for key, value in values.items():
                 setattr(self, key, value)
+
+    def _clock_snapshot_locked(self) -> tuple[int, dict[str, Any]]:
+        # Compare against the process start, including steps before the first
+        # health read. Rebase after a correction so it is only counted once.
+        elapsed_utc = (datetime.now(timezone.utc) - self.started_at).total_seconds()
+        elapsed = max(0.0, time.monotonic() - self._started_monotonic)
+        offset = elapsed_utc - elapsed
+        change = offset - self._clock_baseline
+        if abs(change) >= self._CLOCK_STEP_SECONDS:
+            self._clock_baseline = offset
+            self._clock_steps += 1
+            self._last_clock_step = {
+                "direction": "forward" if change > 0 else "backward",
+                "offset_seconds": round(change, 3),
+                "observed_at_uptime_seconds": int(elapsed),
+            }
+        return int(elapsed), {
+            **clock_status(),
+            "step_count": self._clock_steps,
+            "last_step": dict(self._last_clock_step) if self._last_clock_step else None,
+        }
 
     def snapshot(self, queue_size: int, settings: Settings) -> dict[str, Any]:
         configured_points = (
@@ -775,6 +803,7 @@ class AgentState:
         if mode_uses_embraco(settings.device_mode):
             configured_devices.extend(f"EMBRACO-{unit_id}" for unit_id in settings.embraco_unit_ids)
         with self._lock:
+            uptime, clock = self._clock_snapshot_locked()
             return {
                 "status": "ok" if self.last_error is None else "degraded",
                 "node_id": settings.node_id,
@@ -784,10 +813,7 @@ class AgentState:
                 "mqtt_connected": self.mqtt_connected,
                 "queue_size": queue_size,
                 "queue_depth": queue_size,
-                "uptime_seconds": max(
-                    0,
-                    int((datetime.now(timezone.utc) - self.started_at).total_seconds()),
-                ),
+                "uptime_seconds": uptime,
                 "samples_total": self.samples_total,
                 "last_sample_at": self.last_sample_at,
                 "last_publish_at": self.last_publish_at,
@@ -795,7 +821,7 @@ class AgentState:
                 "started_at": self.started_at.isoformat(),
                 # Honest timestamps (#1734 WP2e): samples captured while the
                 # kernel clock is unsynchronized may carry wrong captured_at.
-                "clock": clock_status(),
+                "clock": clock,
             }
 
 

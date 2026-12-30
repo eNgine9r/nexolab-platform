@@ -33,6 +33,15 @@
     "review": "Codex review of ddcabca8 on #2475: no major issues (2026-12-15T01:27Z). #2447 itself: clean on 49823d7b.",
     "after_package": "#2476 fixed by #2478 (1e8d91f3) on main after CI GREEN and a clean Codex review; not in ddcabca8, included in the next combined UI build."
   },
+  "p0_2526": {
+    "timestamp": "2026-12-30T22:59:43Z",
+    "issue": 2526,
+    "branch": "fix/2526-monotonic-agent-clock",
+    "outcome": "Agent uptime uses a monotonic clock. Local health records observed UTC corrections without changing readings or requiring WAN.",
+    "verification": "13 clock tests and 490 offline Device Agent tests passed, including the HTTP health and readiness checks across a simulated backward UTC step and synchronization. Compilation passed.",
+    "blocker": "Four recent starts initialized the RTC in 1970. The most recent agent started after network time synchronization. Physical power continuity, RTC holdover and the cause of the restarts remain unverified. #2533 blocks CI. No site switch.",
+    "next": "Check power coverage and RTC condition on site. Verify offline time retention with a separate bench and an approved build after the recovery gate."
+  },
   "door_install_2471": {
     "kiosk_sha256": "4b935adbbfca50598e5e7611ecb359299726ba5ff9ba37733a1c0d10513112a9",
     "branch": "docs/2471-doors-installation-checkpoint",

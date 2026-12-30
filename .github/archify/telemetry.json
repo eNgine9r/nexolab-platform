@@ -10,7 +10,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/eNgine9r/nexolab-platform",
-      "revision": "c955297f8060d969c0e1e9dc2d8e95351801e6ff"
+      "revision": "3ea266fb561bfd11427b4d33433b02dbfb82e0cb"
     },
     "views": [
       {
@@ -153,14 +153,14 @@
       "sources": [
         {
           "path": "services/device-agent/main.py",
-          "line": 871,
-          "end_line": 888,
+          "line": 897,
+          "end_line": 914,
           "label": "Створення клієнта Modbus RTU"
         },
         {
           "path": "services/device-agent/main.py",
-          "line": 1016,
-          "end_line": 1026,
+          "line": 1042,
+          "end_line": 1052,
           "label": "Читання за адресою та каналом"
         }
       ],
@@ -177,20 +177,20 @@
       "sources": [
         {
           "path": "services/device-agent/main.py",
-          "line": 1021,
-          "end_line": 1061,
+          "line": 1047,
+          "end_line": 1087,
           "label": "Вимірювання або помилка зв’язку"
         },
         {
           "path": "services/device-agent/main.py",
-          "line": 1371,
-          "end_line": 1387,
+          "line": 1397,
+          "end_line": 1413,
           "label": "Цикл збору та публікації"
         },
         {
           "path": "services/device-agent/main.py",
-          "line": 1303,
-          "end_line": 1325,
+          "line": 1329,
+          "end_line": 1351,
           "label": "Запис перед мережевою спробою"
         }
       ],
@@ -237,8 +237,8 @@
       "sources": [
         {
           "path": "services/device-agent/main.py",
-          "line": 1327,
-          "end_line": 1364,
+          "line": 1353,
+          "end_line": 1390,
           "label": "Публікація та умова вилучення"
         }
       ],
@@ -255,8 +255,8 @@
       "sources": [
         {
           "path": "services/device-agent/main.py",
-          "line": 1340,
-          "end_line": 1360,
+          "line": 1366,
+          "end_line": 1386,
           "label": "Підтвердження на стороні агента"
         },
         {

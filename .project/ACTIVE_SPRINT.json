@@ -249,6 +249,20 @@
       }
     },
     {
+      "issue": 2526,
+      "title": "Clock continuity in agent health",
+      "branch": "fix/2526-monotonic-agent-clock",
+      "lifecycle": "needs_validation",
+      "depends_on": [],
+      "scope": "Agent uptime uses a monotonic clock. Local health records observed UTC corrections without changing readings or requiring WAN.",
+      "evidence": {
+        "checks": {
+          "offline": "13 clock tests and 490 offline Device Agent tests passed, including the HTTP health and readiness checks across a simulated backward UTC step and synchronization. Compilation passed."
+        },
+        "pending": "Four recent starts initialized the RTC in 1970. The most recent agent started after network time synchronization. Physical power continuity, RTC holdover and the cause of the restarts remain unverified. #2533 blocks CI. No site switch."
+      }
+    },
+    {
       "issue": 2497,
       "title": "Keep the assistant label inside its launcher and clear of the alerts bell",
       "branch": "fix/2497-assistant-launcher-width",

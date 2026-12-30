@@ -11,6 +11,10 @@
 - **Third restart, 2026-12-19.** Readings stop at 02:35:40 UTC and resume at 02:59:20 UTC, a gap of about 24 minutes. The boot record is about 27 minutes behind, and the Device Agent started after the clock was corrected. The cause is unknown and this session restarted nothing. The same 13 containers run on the same images, the ext4 error count is 0, the policy is enabled and the four manifests are intact. The PostgreSQL cluster reached 2.942 GB, still about 0.41 GiB a day. The development tool had updated itself and kept three versions; the oldest unused one was removed (0.36 GiB). Free space is 25.50 GiB.
 - **Not verified.** The Backup Lite `--plan` check needs `sudo` and was not run; free space is below the 28 GiB it needs. No signed-in check ran. Hashes of files in the owner's home cannot be read by the development account.
 
+## 2026-12-31 — Clock continuity in agent health (#2526)
+
+The candidate retains the clock correction across health and readiness requests. The holdover procedure now uses an isolated bench with a clean shutdown. The commissioned agent lacks this diagnostic. 13 clock tests and 490 offline Device Agent tests passed, including the HTTP health and readiness checks across a simulated backward UTC step and synchronization. Compilation passed.
+
 ## 2026-12-16 — Optional 30-day browser trust is active (#2505, #2515)
 
 [Site evidence](https://github.com/eNgine9r/nexolab-platform/issues/2505) supersedes the earlier staging notes below. The releases have separate identities. `deployed_product_sha` remains the earlier limited baseline.
