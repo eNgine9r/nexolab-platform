@@ -99,3 +99,42 @@ class RetryTimingTests(unittest.TestCase):
         self.assertEqual([int.from_bytes(w[2:4], "big") for w in port.writes], [256, 257, 257])
         self.assertEqual(result.quality, "sensor_error")
         self.assertIsNone(result.value)
+
+    def test_scheduled_section_retry_keeps_logical_identity_and_one_gap(self):
+        from types import SimpleNamespace
+        from dual_bus_main import DualBusAdaptiveRegistryDeviceAgent
+        from scheduler_policy import SchedulerTarget
+        from test_modbus_rtu import SequencedSerial
+
+        port = SequencedSerial([
+            append_crc(bytes.fromhex("20030200d9")), b"", append_crc(bytes.fromhex("2003021100")),
+        ])
+        attempts = []
+        client = ModbusRTUClient(
+            "unused", serial_factory=lambda **kwargs: port, request_observer=attempts.append,
+            timeout=0.001, retries=1,
+        )
+        self.addCleanup(client.close)
+        agent = object.__new__(DualBusAdaptiveRegistryDeviceAgent)
+        agent.settings = SimpleNamespace(node_id="edge-01")
+        agent.rs485_topology = SimpleNamespace(explicit=True, commissioned_bus_ids=frozenset())
+        agent._bus_clients = {"rs485-test": client}
+        with patch.dict(os.environ, {"XJP60D_STATUS_GAP_MS": "5"}):
+            agent._bus_xjp60d_readers = {"rs485-test": XJP60DReader(client)}
+        target = SchedulerTarget(
+            "sections:7:2", "rs485-test", "group7", "xjp60d", 31, "section-02",
+            "rs485-test:7-S02", "temperature.probe", "degC", "high", 60,
+        )
+        with patch("xjp60d.time.sleep") as wait:
+            result = agent._read_scheduled_target(target)
+        wait.assert_called_once_with(0.005)
+        self.assertEqual(
+            [(a.unit_id, a.function, a.address, a.attempt, a.outcome) for a in attempts],
+            [(32, 3, 256, 1, "success"), (32, 3, 257, 1, "timeout"), (32, 3, 257, 2, "success")],
+        )
+        self.assertTrue(all(a.target_id == target.target_id and a.operation == "normal" for a in attempts))
+        self.assertFalse(client.is_normal_poll("xjp60d"))
+        self.assertFalse(result.communication_failed)
+        self.assertEqual(result.record.channel_id, target.telemetry_channel_id)
+        self.assertEqual(result.record.quality, "valid")
+        self.assertAlmostEqual(result.record.value, 21.7)

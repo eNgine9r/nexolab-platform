@@ -1,6 +1,6 @@
-## 2026-12-29 — XJP60D status timing (#2525)
+## 2026-12-31 — XJP60D status timing (#2525)
 
-The scheduled reader can wait 5, 10 or 20 ms before reading status. Default timing remains unchanged. See [the trial plan](../docs/operations/xjp60d-status-pacing.md). 43 focused tests and all 491 Device Agent tests passed offline. Compilation passed.
+The optional gap is disabled by default. The [trial procedure](../docs/operations/xjp60d-status-pacing.md) now separates physical requests from logical polls and rejects incomparable windows. 44 focused tests and 492 Device Agent tests passed offline. Compilation passed. The dual-bus test exercises a real scheduled section call against a scripted serial port, including a status timeout and successful retry.
 
 ## 2026-12-17 — SSD audit, pending owner removals and an unplanned restart (#1877)
 
@@ -26,6 +26,10 @@ The scheduled reader can wait 5, 10 or 20 ms before reading status. Default timi
 - **Continuity.** Within one minute either side of the API start, each of 30 streams recorded 12 readings. All 360 readings were present with a maximum capture interval of 10.01 s. PostgreSQL and the Device Agent kept the same container IDs and restart counts.
 
 [The one-time procedure](../docs/operations/trusted-browser-release-plan.md) used the rechecked local archive with owner approval. Independent storage remains unverified. No new backup was requested or made. The local recovery image was confirmed. Backup Lite planning remains capacity-blocked with an 8 GiB limit plus 20 GiB reserve. Keep #2505 open for signed-in acceptance. Verify actual Google cookie relay and renewal, same-chart return after overnight idle, a physical phone, device revocation and LAN without WAN. Preserve the enabled policy in future backend releases.
+
+## 2026-12-29 — SSD exporter preflight and recovery protection (#2529)
+
+The disk timer is installed. The legacy single-file exporter omits its metrics. An offline check and rollback steps now cover the directory switch. 31 disk and observability tests passed, including missing or inconsistent optional groups. The site check preserved all four legacy gauges among 34 samples across four files. The installed promtool accepted the four optional rules. Metrics lint flagged existing HELP and unit naming warnings.
 
 ## 2026-12-16 — First activation tool for remembered browsers (#2511)
 

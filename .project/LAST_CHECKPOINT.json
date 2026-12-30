@@ -6,13 +6,13 @@
   "timestamp": "2026-12-16T19:26:36Z",
   "actor": "Codex",
   "p0_2525": {
-    "timestamp": "2026-12-29T07:44:19Z",
+    "timestamp": "2026-12-30T22:58:00Z",
     "issue": 2525,
     "branch": "fix/2525-xjp60d-status-pacing",
     "outcome": "The scheduled reader can wait 5, 10 or 20 ms before reading status. Default timing remains unchanged. See [the trial plan](../docs/operations/xjp60d-status-pacing.md).",
-    "verification": "43 focused tests and all 491 Device Agent tests passed offline. Compilation passed.",
-    "blocker": "The first status request sometimes times out and the retry succeeds. A controlled comparison on the commissioned agent is still required. No setting, image or hardware was changed.",
-    "next": "Compare the commissioned source and rollback image before proposing a trial."
+    "verification": "44 focused tests and 492 Device Agent tests passed offline. Compilation passed. The dual-bus test exercises a real scheduled section call against a scripted serial port, including a status timeout and successful retry.",
+    "blocker": "The commissioned reader still experiences physical timeouts with successful retries. #2533 blocks CI. The same-build baseline, timing trial, rollback, recovery gate and sustained hardware verification remain open. No live reader change.",
+    "next": "Review the commissioned image and source differences. After recovery and approval, compare equal windows using the two distinct counter sources."
   },
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
@@ -60,6 +60,15 @@
     "telemetry_image_id": "sha256:85a95132e7a26a4b947c8c23467c3a044bb467dc9d5168e7bcdda5df62958177",
     "plan": "0039 to 0046, no operator rows blocking rollback. No independent backup medium present. Recheck capacity and custody before the release window.",
     "actual_runtime": "doors_0039_2481"
+  },
+  "p0_2529": {
+    "timestamp": "2026-12-29T07:53:56Z",
+    "issue": 2529,
+    "branch": "ops/2529-disk-alert-preflight",
+    "outcome": "The disk timer is installed. The legacy single-file exporter omits its metrics. An offline check and rollback steps now cover the directory switch.",
+    "verification": "31 disk and observability tests passed, including missing or inconsistent optional groups. The site check preserved all four legacy gauges among 34 samples across four files. The installed promtool accepted the four optional rules. Metrics lint flagged existing HELP and unit naming warnings.",
+    "blocker": "Site approval and actual scrape evidence are separate. Leave the expired inbox manifest and unverified workspace copies intact. The release 1376 images archive differed from its proposed retained copy. Hold P2 and P3. No retention change.",
+    "next": "Confirm the approved headroom actions and check disk gauges, recovery gauges, rules and ingestion independently."
   },
   "door_workspace_2469": {
     "follow_up": "PR #2470. Preserve local edits read-only across a concurrent start until explicit discard. 257 focused tests, typecheck, touched lint and build 4NN_oG4O7hO0ubHf50mZt passed.",

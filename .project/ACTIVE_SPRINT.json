@@ -198,9 +198,9 @@
       "scope": "The scheduled reader can wait 5, 10 or 20 ms before reading status. Default timing remains unchanged. See [the trial plan](../docs/operations/xjp60d-status-pacing.md).",
       "evidence": {
         "checks": {
-          "offline": "43 focused tests and all 491 Device Agent tests passed offline. Compilation passed."
+          "offline": "44 focused tests and 492 Device Agent tests passed offline. Compilation passed. The dual-bus test exercises a real scheduled section call against a scripted serial port, including a status timeout and successful retry."
         },
-        "pending": "The first status request sometimes times out and the retry succeeds. A controlled comparison on the commissioned agent is still required. No setting, image or hardware was changed."
+        "pending": "The commissioned reader still experiences physical timeouts with successful retries. #2533 blocks CI. The same-build baseline, timing trial, rollback, recovery gate and sustained hardware verification remain open. No live reader change."
       }
     },
     {
@@ -315,6 +315,20 @@
           "package_sha256": "d705a92ae0d63a9b57adb69e1b90e34e971e9a46ffdad161661eaca95d803b45",
           "build": "YncOPt5JIelT-87T4OxOA"
         }
+      }
+    },
+    {
+      "issue": 2529,
+      "title": "SSD exporter preflight and recovery protection",
+      "branch": "ops/2529-disk-alert-preflight",
+      "lifecycle": "needs_validation",
+      "depends_on": [],
+      "scope": "The disk timer is installed. The legacy single-file exporter omits its metrics. An offline check and rollback steps now cover the directory switch.",
+      "evidence": {
+        "checks": {
+          "offline": "31 disk and observability tests passed, including missing or inconsistent optional groups. The site check preserved all four legacy gauges among 34 samples across four files. The installed promtool accepted the four optional rules. Metrics lint flagged existing HELP and unit naming warnings."
+        },
+        "pending": "Site approval and actual scrape evidence are separate. Leave the expired inbox manifest and unverified workspace copies intact. The release 1376 images archive differed from its proposed retained copy. Hold P2 and P3. No retention change."
       }
     },
     {

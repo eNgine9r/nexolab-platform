@@ -1,6 +1,6 @@
-## 2026-12-29 — XJP60D status timing (#2525)
+## 2026-12-31 — XJP60D status timing (#2525)
 
-The first status request sometimes times out and the retry succeeds. A controlled comparison on the commissioned agent is still required. No setting, image or hardware was changed.
+The commissioned reader still experiences physical timeouts with successful retries. #2533 blocks CI. The same-build baseline, timing trial, rollback, recovery gate and sustained hardware verification remain open. No live reader change.
 
 ## 2026-12-17 — SSD space: owner decisions and steady growth (#1877)
 
@@ -21,6 +21,10 @@ First activation completed on 2026-12-16 at 19:24:47 UTC. POLICY_ENABLED_30D, ex
 - **Recovery risk.** The owner approved 30 days with no new backup. Independent storage is unverified. B4 references the new image and unit verification passed. The backup plan lacked room for its 8 GiB limit plus 20 GiB reserve. No backup ran and no data was removed.
 - **Gateway.** The two private HTTPS entries were `FIT`. Public sign-in returned 200 and protected requests redirected (302). The canonical public address was `GATE_FIRST` and adding the default port returned `UNEXPECTED`. Verify cookie relay, sign-in, idle return, revocation and a physical phone separately. Google retains its two-hour idle window.
 - **Image policy.** Run `49868837790` passed for all five images. Revisit the #2508 exception for Telemetry Service `dpkg 1.22.22` by 24 December 2026 or earlier on a fix or risk change.
+
+## 2026-12-29 — SSD exporter preflight and recovery protection (#2529)
+
+Site approval and actual scrape evidence are separate. Leave the expired inbox manifest and unverified workspace copies intact. The release 1376 images archive differed from its proposed retained copy. Hold P2 and P3. No retention change.
 
 ## 2026-12-16 — Remembered browser policy execution (#2511)
 
