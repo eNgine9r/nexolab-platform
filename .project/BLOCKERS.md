@@ -1,6 +1,10 @@
 ## 2026-12-31 — XJP60D status timing (#2525)
 
-The commissioned reader still experiences physical timeouts with successful retries. #2533 blocks CI. The same-build baseline, timing trial, rollback, recovery gate and sustained hardware verification remain open. No live reader change.
+The unchanged reader still needs a matched trial. Preserve the #1513 retired-bus configuration, resolve #2533 and verify independent recovery before seeking approval for any installation. Require rollback proof and sustained hardware acceptance.
+
+## 2026-12-31 — Pilot SSD alerts and capacity (#2534)
+
+Free space rose from about 20.12 to 20.48 GiB after the npm cache cleanup. The reserve is 20 GiB and the Backup Lite plan needs 28 GiB. APT and P1 have owner approval but still await administrative execution. Protect the trusted-browser rollback path before the broker operation. Keep P2, P3 and the expired inbox manifest untouched. No backup, data, image or retention change. Verify the outstanding APT and P1 actions by receipt and disk delta, then run only the Backup Lite capacity plan. A separate decision is needed for any further storage action.
 
 ## 2026-12-17 — SSD space: owner decisions and steady growth (#1877)
 

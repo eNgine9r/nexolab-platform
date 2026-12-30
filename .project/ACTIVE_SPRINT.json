@@ -198,9 +198,10 @@
       "scope": "The scheduled reader can wait 5, 10 or 20 ms before reading status. Default timing remains unchanged. See [the trial plan](../docs/operations/xjp60d-status-pacing.md).",
       "evidence": {
         "checks": {
-          "offline": "44 focused tests and 492 Device Agent tests passed offline. Compilation passed. The dual-bus test exercises a real scheduled section call against a scripted serial port, including a status timeout and successful retry."
+          "offline": "44 focused tests and 492 Device Agent tests passed offline. Compilation passed. The dual-bus test exercises a real scheduled section call against a scripted serial port, including a status timeout and successful retry.",
+          "passive": "A 30-minute passive check of the installed reader recorded 1,079 successful polls out of 1,080, with 469 retries after timeouts and one terminal error. The longest interval between valid readings was 20 seconds. See [the comparison](https://github.com/eNgine9r/nexolab-platform/pull/2527#issuecomment-8238006212)."
         },
-        "pending": "The commissioned reader still experiences physical timeouts with successful retries. #2533 blocks CI. The same-build baseline, timing trial, rollback, recovery gate and sustained hardware verification remain open. No live reader change."
+        "pending": "The unchanged reader still needs a matched trial. Preserve the #1513 retired-bus configuration, resolve #2533 and verify independent recovery before seeking approval for any installation. Require rollback proof and sustained hardware acceptance."
       }
     },
     {
@@ -318,6 +319,20 @@
       }
     },
     {
+      "issue": 2534,
+      "title": "Pilot SSD alerts and capacity",
+      "branch": "docs/2534-ssd-site-evidence",
+      "lifecycle": "needs_validation",
+      "depends_on": [],
+      "scope": "The approved pilot exporter now reads the local directory. A separate owner-only Compose environment file preserves the opt-in. Keep it last on future exporter recreations. The [procedure](../docs/operations/disk-space-monitor-1877.md) includes verification and rollback.",
+      "evidence": {
+        "checks": {
+          "site": "The exporter used the same local image. All four recovery gauges and ten available disk gauges matched after a timer cycle. The full Prometheus configuration passed. All four disk rules were healthy and both low-space alerts reached the local audit sink. The other twelve containers kept their identities and restart counts. Ingestion advanced without additional rejections or persistence failures."
+        },
+        "pending": "Free space rose from about 20.12 to 20.48 GiB after the npm cache cleanup. The reserve is 20 GiB and the Backup Lite plan needs 28 GiB. APT and P1 have owner approval but still await administrative execution. Protect the trusted-browser rollback path before the broker operation. Keep P2, P3 and the expired inbox manifest untouched. No backup, data, image or retention change."
+      }
+    },
+    {
       "issue": 2529,
       "title": "SSD exporter preflight and recovery protection",
       "branch": "ops/2529-disk-alert-preflight",
@@ -328,7 +343,7 @@
         "checks": {
           "offline": "31 disk and observability tests passed, including missing or inconsistent optional groups. The site check preserved all four legacy gauges among 34 samples across four files. The installed promtool accepted the four optional rules. Metrics lint flagged existing HELP and unit naming warnings."
         },
-        "pending": "Site approval and actual scrape evidence are separate. Leave the expired inbox manifest and unverified workspace copies intact. The release 1376 images archive differed from its proposed retained copy. Hold P2 and P3. No retention change."
+        "pending": "Pilot switch verified in #2534. Refer there for delivery, remaining cleanup and recovery gates."
       }
     },
     {

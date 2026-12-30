@@ -3,16 +3,17 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-16T19:26:36Z",
+  "timestamp": "2026-12-30T23:04:44Z",
   "actor": "Codex",
   "p0_2525": {
-    "timestamp": "2026-12-30T22:58:00Z",
+    "timestamp": "2026-12-30T23:45:42Z",
     "issue": 2525,
     "branch": "fix/2525-xjp60d-status-pacing",
     "outcome": "The scheduled reader can wait 5, 10 or 20 ms before reading status. Default timing remains unchanged. See [the trial plan](../docs/operations/xjp60d-status-pacing.md).",
     "verification": "44 focused tests and 492 Device Agent tests passed offline. Compilation passed. The dual-bus test exercises a real scheduled section call against a scripted serial port, including a status timeout and successful retry.",
-    "blocker": "The commissioned reader still experiences physical timeouts with successful retries. #2533 blocks CI. The same-build baseline, timing trial, rollback, recovery gate and sustained hardware verification remain open. No live reader change.",
-    "next": "Review the commissioned image and source differences. After recovery and approval, compare equal windows using the two distinct counter sources."
+    "blocker": "The unchanged reader still needs a matched trial. Preserve the #1513 retired-bus configuration, resolve #2533 and verify independent recovery before seeking approval for any installation. Require rollback proof and sustained hardware acceptance.",
+    "next": "Reproduce the commissioned reader and its #1513 override. After recovery and approval, compare matched windows with the same build.",
+    "passive": "A 30-minute passive check of the installed reader recorded 1,079 successful polls out of 1,080, with 469 retries after timeouts and one terminal error. The longest interval between valid readings was 20 seconds. See [the comparison](https://github.com/eNgine9r/nexolab-platform/pull/2527#issuecomment-8238006212)."
   },
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
@@ -60,6 +61,15 @@
     "telemetry_image_id": "sha256:85a95132e7a26a4b947c8c23467c3a044bb467dc9d5168e7bcdda5df62958177",
     "plan": "0039 to 0046, no operator rows blocking rollback. No independent backup medium present. Recheck capacity and custody before the release window.",
     "actual_runtime": "doors_0039_2481"
+  },
+  "p0_2534": {
+    "timestamp": "2026-12-30T23:04:44Z",
+    "issue": 2534,
+    "branch": "docs/2534-ssd-site-evidence",
+    "outcome": "The approved pilot exporter now reads the local directory. A separate owner-only Compose environment file preserves the opt-in. Keep it last on future exporter recreations. The [procedure](../docs/operations/disk-space-monitor-1877.md) includes verification and rollback.",
+    "verification": "The exporter used the same local image. All four recovery gauges and ten available disk gauges matched after a timer cycle. The full Prometheus configuration passed. All four disk rules were healthy and both low-space alerts reached the local audit sink. The other twelve containers kept their identities and restart counts. Ingestion advanced without additional rejections or persistence failures.",
+    "blocker": "Free space rose from about 20.12 to 20.48 GiB after the npm cache cleanup. The reserve is 20 GiB and the Backup Lite plan needs 28 GiB. APT and P1 have owner approval but still await administrative execution. Protect the trusted-browser rollback path before the broker operation. Keep P2, P3 and the expired inbox manifest untouched. No backup, data, image or retention change.",
+    "next": "Verify the outstanding APT and P1 actions by receipt and disk delta, then run only the Backup Lite capacity plan. A separate decision is needed for any further storage action."
   },
   "p0_2529": {
     "timestamp": "2026-12-29T07:53:56Z",
