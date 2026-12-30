@@ -1,3 +1,9 @@
+## 2026-12-31 — Pilot SSD alerts and capacity (#2534)
+
+The approved pilot exporter now reads the local directory. A separate owner-only Compose environment file preserves the opt-in. Keep it last on future exporter recreations. The [procedure](../docs/operations/disk-space-monitor-1877.md) includes verification and rollback. The exporter used the same local image. All four recovery gauges and ten available disk gauges matched after a timer cycle. The full Prometheus configuration passed. All four disk rules were healthy and both low-space alerts reached the local audit sink. The other twelve containers kept their identities and restart counts. Ingestion advanced without additional rejections or persistence failures.
+
+Free space rose from about 20.12 to 20.48 GiB after the npm cache cleanup. The reserve is 20 GiB and the Backup Lite plan needs 28 GiB. APT and P1 have owner approval but still await administrative execution. Protect the trusted-browser rollback path before the broker operation. Keep P2, P3 and the expired inbox manifest untouched. No backup, data, image or retention change.
+
 ## 2026-12-17 — SSD audit, pending owner removals and an unplanned restart (#1877)
 
 [The audit record](https://github.com/eNgine9r/nexolab-platform/issues/1877) holds the full detail. Nothing below changed a production service.
