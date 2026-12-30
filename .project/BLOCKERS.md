@@ -18,6 +18,10 @@ First activation completed on 2026-12-16 at 19:24:47 UTC. POLICY_ENABLED_30D, ex
 - **Gateway.** The two private HTTPS entries were `FIT`. Public sign-in returned 200 and protected requests redirected (302). The canonical public address was `GATE_FIRST` and adding the default port returned `UNEXPECTED`. Verify cookie relay, sign-in, idle return, revocation and a physical phone separately. Google retains its two-hour idle window.
 - **Image policy.** Run `49868837790` passed for all five images. Revisit the #2508 exception for Telemetry Service `dpkg 1.22.22` by 24 December 2026 or earlier on a fix or risk change.
 
+## 2026-12-29 — SSD exporter preflight and recovery protection (#2529)
+
+Site approval and actual scrape evidence are separate. Leave the expired inbox manifest and unverified workspace copies intact. The release 1376 images archive differed from its proposed retained copy. Hold P2 and P3. No retention change.
+
 ## 2026-12-16 — Remembered browser policy execution (#2511)
 
 - Stage D tooling is prepared. The site still needs the #2505 rehearsal to 0047 and back to 0039, the independent read-back, installed backend and frontend, and an approved 30-day term. No activation result yet.
