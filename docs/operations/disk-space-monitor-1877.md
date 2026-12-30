@@ -76,3 +76,23 @@ The check is specific to the pilot's scalar gauges and the Backup Lite status la
 4. On failure, withdraw only the newly added rule file, revalidate and reload the previous rules. Restore the previous exporter setting and verified image, then verify the original service hash, DR series, target health and peer continuity. Confirm advancing persistence and no accumulating backlog. Never restart the database or acquisition to remedy an exporter error.
 
 The 24-hour forecast reflects all filesystem activity, including one-time downloads. Cross-check it against the longer history. A drop below 28 GiB can already block the Backup Lite plan before the 25 GiB warning. Do not infer that a release archive is expendable from similar filenames or an equal apparent size. Compare the retained content and skip an entire proposed removal manifest on any unresolved mismatch.
+
+## Keeping the pilot configuration after the switch (#2534)
+
+The pilot has a separate owner-only file, `runtime/observability/disk-exporter.env`. Its single line is `NEXOLAB_TEXTFILE_PATH=/var/lib/nexolab-observability`. Compose records the two environment files in order. A container restart preserves the setting. A recreation that omits the second file can silently revert to recovery-only collection. Keep the existing central environment file private and unchanged.
+
+For a read-only comparison from the checkout root, use the same project and the two Compose files as the installed service. Compare the hash of the rendered service to the running label. Confirm the directory setting and verify a new monitor sample after the comparison. Never print the full environment or the rendered stack.
+
+```bash
+(
+  cd infrastructure/compose || exit 1
+  docker compose -p nexolab-central \
+    --env-file .env.central --env-file "$(realpath ../../runtime/observability/disk-exporter.env)" \
+    -f compose.central.yaml -f compose.observability.yaml config --hash observability-textfile
+  docker inspect --format '{{index .Config.Labels "com.docker.compose.config-hash"}}' nexolab-central-observability-textfile-1
+)
+```
+
+On a future approved recreation use the same options and target only `observability-textfile` with `up -d --no-deps --no-build --pull never --force-recreate observability-textfile`. The mounted `rules/disk-space-alerts.yml` must match the reviewed optional file. After a new disk timer run, compare all available gauges with the local textfiles and require the `disaster-recovery-status` scrape to stay healthy. A real state transition must reach Alertmanager and the local audit sink. Do not lower thresholds or create dummy readings to test the receiver.
+
+For rollback, withdraw only the matching disk rules file, check the full configuration with the installed promtool and reload only Prometheus. Verify the reload timestamp and the previous rules. Recreate only the exporter with its original image and just the first environment file. Verify the previous hash, all four recovery samples, target health and continuous ingestion. Keep the second file available for review. Rollback switches off disk visibility and must be recorded.

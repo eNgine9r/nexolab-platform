@@ -1,6 +1,14 @@
+## 2026-12-31 — Pilot SSD alerts and capacity (#2534)
+
+The approved pilot exporter now reads the local directory. A separate owner-only Compose environment file preserves the opt-in. Keep it last on future exporter recreations. The [procedure](../docs/operations/disk-space-monitor-1877.md) includes verification and rollback. The exporter used the same local image. All four recovery gauges and ten available disk gauges matched after a timer cycle. The full Prometheus configuration passed. All four disk rules were healthy and both low-space alerts reached the local audit sink. The other twelve containers kept their identities and restart counts. Ingestion advanced without additional rejections or persistence failures.
+
+Free space rose from about 20.12 to 20.48 GiB after the npm cache cleanup. The reserve is 20 GiB and the Backup Lite plan needs 28 GiB. APT and P1 have owner approval but still await administrative execution. Protect the trusted-browser rollback path before the broker operation. Keep P2, P3 and the expired inbox manifest untouched. No backup, data, image or retention change.
+
 ## 2026-12-31 — XJP60D response diagnostics (#2536)
 
 A scheduled XJP60D poll now reports value and status counters separately, including rejected wrong-unit responses on the first attempt and on retries. The latest mismatch records the requested unit alongside the received unit, even when a section keeps its ID after a base address change. The strict parser, timing, request count and failure behavior remain in place. See the [diagnostic procedure](../docs/operations/xjp60d-response-diagnostics.md). Seven focused offline cases, 492 Device Agent tests and compilation passed. An isolated combined source check with the pacing and clock changes passed 504 tests. This is software evidence only.
+
+The installed reader recorded one terminal error during the 30-minute comparison. Retained logs also confirm wrong-unit rejections across multiple targets. The new counters are offline only. See [the passive baseline](https://github.com/eNgine9r/nexolab-platform/pull/2527#issuecomment-8238006212).
 
 ## 2026-12-17 — SSD audit, pending owner removals and an unplanned restart (#1877)
 

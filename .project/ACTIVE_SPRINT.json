@@ -304,6 +304,20 @@
       }
     },
     {
+      "issue": 2534,
+      "title": "Pilot SSD alerts and capacity",
+      "branch": "docs/2534-ssd-site-evidence",
+      "lifecycle": "needs_validation",
+      "depends_on": [],
+      "scope": "The approved pilot exporter now reads the local directory. A separate owner-only Compose environment file preserves the opt-in. Keep it last on future exporter recreations. The [procedure](../docs/operations/disk-space-monitor-1877.md) includes verification and rollback.",
+      "evidence": {
+        "checks": {
+          "site": "The exporter used the same local image. All four recovery gauges and ten available disk gauges matched after a timer cycle. The full Prometheus configuration passed. All four disk rules were healthy and both low-space alerts reached the local audit sink. The other twelve containers kept their identities and restart counts. Ingestion advanced without additional rejections or persistence failures."
+        },
+        "pending": "Free space rose from about 20.12 to 20.48 GiB after the npm cache cleanup. The reserve is 20 GiB and the Backup Lite plan needs 28 GiB. APT and P1 have owner approval but still await administrative execution. Protect the trusted-browser rollback path before the broker operation. Keep P2, P3 and the expired inbox manifest untouched. No backup, data, image or retention change."
+      }
+    },
+    {
       "issue": 2536,
       "title": "XJP60D response diagnostics",
       "branch": "fix/2536-xjp60d-response-diagnostics",
@@ -312,9 +326,10 @@
       "scope": "A scheduled XJP60D poll now reports value and status counters separately, including rejected wrong-unit responses on the first attempt and on retries. The latest mismatch records the requested unit alongside the received unit, even when a section keeps its ID after a base address change. The strict parser, timing, request count and failure behavior remain in place. See the [diagnostic procedure](../docs/operations/xjp60d-response-diagnostics.md).",
       "evidence": {
         "checks": {
-          "offline": "Seven focused offline cases, 492 Device Agent tests and compilation passed. An isolated combined source check with the pacing and clock changes passed 504 tests. This is software evidence only."
+          "offline": "Seven focused offline cases, 492 Device Agent tests and compilation passed. An isolated combined source check with the pacing and clock changes passed 504 tests. This is software evidence only.",
+          "passive": "The installed reader recorded one terminal error during the 30-minute comparison. Retained logs also confirm wrong-unit rejections across multiple targets. The new counters are offline only. See [the passive baseline](https://github.com/eNgine9r/nexolab-platform/pull/2527#issuecomment-8238006212)."
         },
-        "pending": "Existing logs show terminal wrong-unit responses across multiple expected units. The physical cause and affected register role remain unconfirmed on site. Start a new observation window after a mapping change. Preserve the retired-bus configuration from #1513. CI, independent recovery and explicit site acceptance remain open."
+        "pending": "The physical source and affected register role are unknown. A new baseline is required after remapping. Preserve #1513 bindings. CI policy #2533, independent recovery and explicit site acceptance remain open."
       }
     },
     {
@@ -328,7 +343,7 @@
         "checks": {
           "offline": "31 disk and observability tests passed, including missing or inconsistent optional groups. The site check preserved all four legacy gauges among 34 samples across four files. The installed promtool accepted the four optional rules. Metrics lint flagged existing HELP and unit naming warnings."
         },
-        "pending": "Site approval and actual scrape evidence are separate. Leave the expired inbox manifest and unverified workspace copies intact. The release 1376 images archive differed from its proposed retained copy. Hold P2 and P3. No retention change."
+        "pending": "Pilot switch verified in #2534. Refer there for delivery, remaining cleanup and recovery gates."
       }
     },
     {

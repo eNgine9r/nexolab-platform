@@ -1,6 +1,10 @@
+## 2026-12-31 — Pilot SSD alerts and capacity (#2534)
+
+Free space rose from about 20.12 to 20.48 GiB after the npm cache cleanup. The reserve is 20 GiB and the Backup Lite plan needs 28 GiB. APT and P1 have owner approval but still await administrative execution. Protect the trusted-browser rollback path before the broker operation. Keep P2, P3 and the expired inbox manifest untouched. No backup, data, image or retention change. Verify the outstanding APT and P1 actions by receipt and disk delta, then run only the Backup Lite capacity plan. A separate decision is needed for any further storage action.
+
 ## 2026-12-31 — XJP60D response diagnostics (#2536)
 
-Existing logs show terminal wrong-unit responses across multiple expected units. The physical cause and affected register role remain unconfirmed on site. Start a new observation window after a mapping change. Preserve the retired-bus configuration from #1513. CI, independent recovery and explicit site acceptance remain open.
+The physical source and affected register role are unknown. A new baseline is required after remapping. Preserve #1513 bindings. CI policy #2533, independent recovery and explicit site acceptance remain open.
 
 ## 2026-12-17 — SSD space: owner decisions and steady growth (#1877)
 
