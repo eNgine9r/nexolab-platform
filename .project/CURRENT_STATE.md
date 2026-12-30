@@ -1,3 +1,9 @@
+## 2026-12-31 — XJP60D status timing (#2525)
+
+The optional gap is disabled by default. The [trial procedure](../docs/operations/xjp60d-status-pacing.md) now separates physical requests from logical polls and rejects incomparable windows. 44 focused tests and 492 Device Agent tests passed offline. Compilation passed. The dual-bus test exercises a real scheduled section call against a scripted serial port, including a status timeout and successful retry.
+
+A 30-minute passive check of the installed reader recorded 1,079 successful polls out of 1,080, with 469 retries after timeouts and one terminal error. The longest interval between valid readings was 20 seconds. See [the comparison](https://github.com/eNgine9r/nexolab-platform/pull/2527#issuecomment-8238006212).
+
 ## 2026-12-31 — Pilot SSD alerts and capacity (#2534)
 
 The approved pilot exporter now reads the local directory. A separate owner-only Compose environment file preserves the opt-in. Keep it last on future exporter recreations. The [procedure](../docs/operations/disk-space-monitor-1877.md) includes verification and rollback. The exporter used the same local image. All four recovery gauges and ten available disk gauges matched after a timer cycle. The full Prometheus configuration passed. All four disk rules were healthy and both low-space alerts reached the local audit sink. The other twelve containers kept their identities and restart counts. Ingestion advanced without additional rejections or persistence failures.

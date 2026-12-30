@@ -5,6 +5,16 @@
   "sprint": "PRODUCTION-READINESS-1",
   "timestamp": "2026-12-30T23:04:44Z",
   "actor": "Codex",
+  "p0_2525": {
+    "timestamp": "2026-12-30T23:45:42Z",
+    "issue": 2525,
+    "branch": "fix/2525-xjp60d-status-pacing",
+    "outcome": "The scheduled reader can wait 5, 10 or 20 ms before reading status. Default timing remains unchanged. See [the trial plan](../docs/operations/xjp60d-status-pacing.md).",
+    "verification": "44 focused tests and 492 Device Agent tests passed offline. Compilation passed. The dual-bus test exercises a real scheduled section call against a scripted serial port, including a status timeout and successful retry.",
+    "blocker": "The unchanged reader still needs a matched trial. Preserve the #1513 retired-bus configuration, resolve #2533 and verify independent recovery before seeking approval for any installation. Require rollback proof and sustained hardware acceptance.",
+    "next": "Reproduce the commissioned reader and its #1513 override. After recovery and approval, compare matched windows with the same build.",
+    "passive": "A 30-minute passive check of the installed reader recorded 1,079 successful polls out of 1,080, with 469 retries after timeouts and one terminal error. The longest interval between valid readings was 20 seconds. See [the comparison](https://github.com/eNgine9r/nexolab-platform/pull/2527#issuecomment-8238006212)."
+  },
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
     "branch": "release/2440-contextual-assistant",

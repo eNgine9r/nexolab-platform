@@ -326,6 +326,11 @@ class ModbusRTUClient:
         value = getattr(self._request_context, "value", None)
         return value if isinstance(value, ModbusRequestContext) else ModbusRequestContext()
 
+    def is_normal_poll(self, device_family: str) -> bool:
+        """True only inside this thread's scheduled poll for the given family."""
+        context = self._context()
+        return context.operation == "normal" and context.device_family == device_family
+
     def _observe_request(
         self,
         *,
