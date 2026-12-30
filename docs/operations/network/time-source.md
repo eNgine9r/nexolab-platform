@@ -3,7 +3,7 @@
 ## Evidence (2026-11-25, read-only)
 
 - The host booted at 07:23:29Z, but the Device Agent recorded `started_at 05:47:18Z`. The wall clock started about 1 h 37 min behind and was corrected only after the new network gave internet NTP access. Samples taken before the correction carry wrong `captured_at` values.
-- The Pi 5 RTC `rpi-rtc` exists and set the clock at boot (`/sys/class/rtc/rtc0/hctosys = 1`), but battery trickle charging is off (`charging_voltage = 0`). Losing time across the move means the RTC has no working backup battery, so the clock fell back to the last time saved by `systemd-timesyncd`.
+- The Pi 5 RTC `rpi-rtc` exists and set the clock at boot (`/sys/class/rtc/rtc0/hctosys = 1`), but battery trickle charging is off (`charging_voltage = 0`). The observed clock failed to retain UTC. The charging setting alone cannot distinguish an absent battery, a discharged cell or a connection fault. Check the boot journal and confirm battery condition on site.
 - `systemd-timesyncd` uses the default servers only (no local NTP configured). Offline, nothing ever corrects the clock.
 
 ## Required (owner, physical and root)
@@ -25,7 +25,7 @@ timedatectl timesync-status                                              # serve
 journalctl -b -u systemd-timesyncd --no-pager | tail -5                  # first synchronization and any clock step
 ```
 
-Acceptance: unplug power for at least 10 minutes with the network disconnected, boot offline, and confirm `date -u` is within a few seconds of a reference clock before any sample is published. Then reconnect and confirm `NTPSynchronized=yes` with no large step.
+Test holdover on an isolated bench with a separate data store. After a clean shutdown, leave the test unit disconnected from power and the network for at least ten minutes. Start it offline, compare its first UTC reading and first sample to an independent reference, then reconnect and verify synchronization without a large correction. Keep the live lab powered and collecting throughout.
 
 ## Distinguish an outage from a clock correction (#2526)
 

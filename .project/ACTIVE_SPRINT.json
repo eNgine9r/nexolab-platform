@@ -257,9 +257,9 @@
       "scope": "Agent uptime uses a monotonic clock. Local health records observed UTC corrections without changing readings or requiring WAN.",
       "evidence": {
         "checks": {
-          "offline": "The four new tests reproduced the defect on the original source. All 12 clock tests and 489 offline agent tests passed on the candidate, along with compilation."
+          "offline": "13 clock tests and 490 offline Device Agent tests passed, including the HTTP health and readiness checks across a simulated backward UTC step and synchronization. Compilation passed."
         },
-        "pending": "Boot evidence supports loss of RTC holdover. This change cannot power equipment during an outage. Confirm backup power, clock retention and offline startup on the actual installation. No site switch."
+        "pending": "Four recent starts initialized the RTC in 1970. The most recent agent started after network time synchronization. Physical power continuity, RTC holdover and the cause of the restarts remain unverified. #2533 blocks CI. No site switch."
       }
     },
     {
@@ -315,6 +315,20 @@
           "package_sha256": "d705a92ae0d63a9b57adb69e1b90e34e971e9a46ffdad161661eaca95d803b45",
           "build": "YncOPt5JIelT-87T4OxOA"
         }
+      }
+    },
+    {
+      "issue": 2529,
+      "title": "SSD exporter preflight and recovery protection",
+      "branch": "ops/2529-disk-alert-preflight",
+      "lifecycle": "needs_validation",
+      "depends_on": [],
+      "scope": "The disk timer is installed. The legacy single-file exporter omits its metrics. An offline check and rollback steps now cover the directory switch.",
+      "evidence": {
+        "checks": {
+          "offline": "31 disk and observability tests passed, including missing or inconsistent optional groups. The site check preserved all four legacy gauges among 34 samples across four files. The installed promtool accepted the four optional rules. Metrics lint flagged existing HELP and unit naming warnings."
+        },
+        "pending": "Site approval and actual scrape evidence are separate. Leave the expired inbox manifest and unverified workspace copies intact. The release 1376 images archive differed from its proposed retained copy. Hold P2 and P3. No retention change."
       }
     },
     {

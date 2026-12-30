@@ -9,9 +9,9 @@ Free space is 25.50 GiB on 2026-12-19 against a 20 GiB reserve. Backup Lite plan
 - **Rollback protection.** The `nexolab-trusted-browser-2511` workspace is protected only by a mention in the repository. Add it to the installed protected-path list before any workspace removal.
 - **Power.** Three unplanned restarts in three days: 62 minutes without readings on 2026-12-17, about two and a half minutes on 2026-12-18 and about 24 minutes on 2026-12-19. Each started with the clock behind, which fits a loss of power (#1734, item 2e). The cause and the capture times of the first samples are unverified. The site has no recorded power backup.
 
-## 2026-12-29 — Clock continuity in agent health (#2526)
+## 2026-12-31 — Clock continuity in agent health (#2526)
 
-Boot evidence supports loss of RTC holdover. This change cannot power equipment during an outage. Confirm backup power, clock retention and offline startup on the actual installation. No site switch.
+Four recent starts initialized the RTC in 1970. The most recent agent started after network time synchronization. Physical power continuity, RTC holdover and the cause of the restarts remain unverified. #2533 blocks CI. No site switch.
 
 ## 2026-12-16 — Acceptance after activation (#2515, #2505)
 
@@ -21,6 +21,10 @@ First activation completed on 2026-12-16 at 19:24:47 UTC. POLICY_ENABLED_30D, ex
 - **Recovery risk.** The owner approved 30 days with no new backup. Independent storage is unverified. B4 references the new image and unit verification passed. The backup plan lacked room for its 8 GiB limit plus 20 GiB reserve. No backup ran and no data was removed.
 - **Gateway.** The two private HTTPS entries were `FIT`. Public sign-in returned 200 and protected requests redirected (302). The canonical public address was `GATE_FIRST` and adding the default port returned `UNEXPECTED`. Verify cookie relay, sign-in, idle return, revocation and a physical phone separately. Google retains its two-hour idle window.
 - **Image policy.** Run `49868837790` passed for all five images. Revisit the #2508 exception for Telemetry Service `dpkg 1.22.22` by 24 December 2026 or earlier on a fix or risk change.
+
+## 2026-12-29 — SSD exporter preflight and recovery protection (#2529)
+
+Site approval and actual scrape evidence are separate. Leave the expired inbox manifest and unverified workspace copies intact. The release 1376 images archive differed from its proposed retained copy. Hold P2 and P3. No retention change.
 
 ## 2026-12-16 — Remembered browser policy execution (#2511)
 

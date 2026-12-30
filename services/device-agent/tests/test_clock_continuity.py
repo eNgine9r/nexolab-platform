@@ -12,7 +12,7 @@ class ClockContinuityTests(unittest.TestCase):
         self.origin = datetime(2026, 1, 1, tzinfo=timezone.utc)
         self.settings = SimpleNamespace(node_id="offline", device_mode="demo")
         self.utc = self.enterContext(patch("main.datetime"))
-        self.mono = self.enterContext(patch("main.time.monotonic"))
+        self.mono = self.enterContext(patch("main.time")).monotonic
         self.status = self.enterContext(patch("main.clock_status"))
         self.status.return_value = {"synchronized": None, "kernel_state": None, "source": "unavailable"}
         self.set_clocks(0)
@@ -73,3 +73,51 @@ class ClockContinuityTests(unittest.TestCase):
         sample["clock"]["last_step"]["direction"] = "invalid"
         self.assertEqual(self.read(5, 2)["clock"]["last_step"]["direction"], "forward")
         self.assertEqual(self.read(6, 2)["clock"]["step_count"], 1)
+
+    def test_health_and_readiness_keep_the_same_clock_event_across_sync(self):
+        from http.client import HTTPConnection
+        from http.server import HTTPServer
+        import json
+        from threading import Thread
+        from dual_bus_main import DualBusAdaptiveRegistryHealthHandler
+        from managed_main import ManagedDeviceAgent
+
+        agent = object.__new__(ManagedDeviceAgent)
+        agent.acquisition_snapshot = lambda: {}
+        agent.settings, agent.state = self.settings, self.state
+        agent.queue = SimpleNamespace(health_depth=lambda: (2, False), contention_snapshot=lambda: {})
+
+        class Handler(DualBusAdaptiveRegistryHealthHandler):
+            pass
+
+        Handler.agent = agent
+        server = self.enterContext(HTTPServer(("127.0.0.1", 0), Handler))
+        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(server.shutdown)
+
+        def probe(path):
+            connection = HTTPConnection(*server.server_address, timeout=2)
+            try:
+                connection.request("GET", path)
+                response = connection.getresponse()
+                self.assertEqual(response.status, 200)
+                return json.load(response)
+            finally:
+                connection.close()
+
+        self.set_clocks(7, -120)
+        first = probe("/health")
+        self.assertIsNone(first["clock"]["synchronized"])
+        self.assertEqual(first["clock"]["last_step"]["offset_seconds"], -120)
+        self.assertEqual(first["uptime_seconds"], 7)
+        self.set_clocks(10, -120)
+        self.status.return_value = {"synchronized": True, "kernel_state": 0, "source": "adjtimex"}
+        second = probe("/ready")
+        self.assertTrue(second["clock"]["synchronized"])
+        self.assertEqual(second["clock"]["step_count"], 1)
+        self.assertEqual(second["clock"]["last_step"], first["clock"]["last_step"])
+        self.assertEqual(second["uptime_seconds"], 10)
+        self.assertEqual(second["queue_depth"], 2)
+        self.assertEqual(second["started_at"], first["started_at"])

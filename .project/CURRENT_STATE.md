@@ -11,9 +11,9 @@
 - **Third restart, 2026-12-19.** Readings stop at 02:35:40 UTC and resume at 02:59:20 UTC, a gap of about 24 minutes. The boot record is about 27 minutes behind, and the Device Agent started after the clock was corrected. The cause is unknown and this session restarted nothing. The same 13 containers run on the same images, the ext4 error count is 0, the policy is enabled and the four manifests are intact. The PostgreSQL cluster reached 2.942 GB, still about 0.41 GiB a day. The development tool had updated itself and kept three versions; the oldest unused one was removed (0.36 GiB). Free space is 25.50 GiB.
 - **Not verified.** The Backup Lite `--plan` check needs `sudo` and was not run; free space is below the 28 GiB it needs. No signed-in check ran. Hashes of files in the owner's home cannot be read by the development account.
 
-## 2026-12-29 — Clock continuity in agent health (#2526)
+## 2026-12-31 — Clock continuity in agent health (#2526)
 
-Agent uptime uses a monotonic clock. Local health records observed UTC corrections without changing readings or requiring WAN. The four new tests reproduced the defect on the original source. All 12 clock tests and 489 offline agent tests passed on the candidate, along with compilation.
+The candidate retains the clock correction across health and readiness requests. The holdover procedure now uses an isolated bench with a clean shutdown. The commissioned agent lacks this diagnostic. 13 clock tests and 490 offline Device Agent tests passed, including the HTTP health and readiness checks across a simulated backward UTC step and synchronization. Compilation passed.
 
 ## 2026-12-16 — Optional 30-day browser trust is active (#2505, #2515)
 
@@ -26,6 +26,10 @@ Agent uptime uses a monotonic clock. Local health records observed UTC correctio
 - **Continuity.** Within one minute either side of the API start, each of 30 streams recorded 12 readings. All 360 readings were present with a maximum capture interval of 10.01 s. PostgreSQL and the Device Agent kept the same container IDs and restart counts.
 
 [The one-time procedure](../docs/operations/trusted-browser-release-plan.md) used the rechecked local archive with owner approval. Independent storage remains unverified. No new backup was requested or made. The local recovery image was confirmed. Backup Lite planning remains capacity-blocked with an 8 GiB limit plus 20 GiB reserve. Keep #2505 open for signed-in acceptance. Verify actual Google cookie relay and renewal, same-chart return after overnight idle, a physical phone, device revocation and LAN without WAN. Preserve the enabled policy in future backend releases.
+
+## 2026-12-29 — SSD exporter preflight and recovery protection (#2529)
+
+The disk timer is installed. The legacy single-file exporter omits its metrics. An offline check and rollback steps now cover the directory switch. 31 disk and observability tests passed, including missing or inconsistent optional groups. The site check preserved all four legacy gauges among 34 samples across four files. The installed promtool accepted the four optional rules. Metrics lint flagged existing HELP and unit naming warnings.
 
 ## 2026-12-16 — First activation tool for remembered browsers (#2511)
 
