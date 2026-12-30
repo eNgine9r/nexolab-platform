@@ -24,7 +24,7 @@ from main import (
     parse_xjp60d_points,
 )
 from modbus_rtu import ModbusError, ModbusRequestMeasurement
-from xjp60d import XJP60DReader
+from xjp60d import PROBE_REGISTERS, XJP60DReader
 
 LOG = logging.getLogger("nexolab.device_agent")
 DEFAULT_DISCOVERY_UNITS = (*range(96, 115), *range(126, 139))
@@ -150,6 +150,40 @@ class XJP60DPointStore:
         )
 
 
+_XJP_ROLES = {
+    address: role
+    for pair in PROBE_REGISTERS.values()
+    for role, address in zip(("value", "status"), pair)
+}
+
+
+def _observe_xjp_response(target: dict[str, Any], request: ModbusRequestMeasurement) -> None:
+    """Update fixed-size per-register counters under the existing metrics lock."""
+    if (request.operation != "normal" or request.device_family != "xjp60d"
+            or request.target_id == "unclassified" or request.function != 3 or request.count != 1):
+        return
+    role = _XJP_ROLES.get(request.address)
+    if role is None:
+        return
+    roles = target.setdefault("xjp60d_responses", {})
+    if role not in roles:
+        roles[role] = {
+            "attempts": 0, "retries": 0, "timeouts": 0, "successes": 0,
+            "wrong_unit": 0, "wrong_unit_on_retry": 0,
+            "last_received_unit": None, "last_mismatch_attempt": None,
+        }
+    counts = roles[role]
+    counts["attempts"] += 1
+    counts["retries"] += int(request.attempt > 1)
+    counts["timeouts"] += int(request.outcome == "timeout")
+    counts["successes"] += int(request.outcome == "success")
+    if request.outcome == "protocol_error" and request.mismatched_unit is not None:
+        counts["wrong_unit"] += 1
+        counts["wrong_unit_on_retry"] += int(request.attempt > 1)
+        counts["last_received_unit"] = request.mismatched_unit
+        counts["last_mismatch_attempt"] = request.attempt
+
+
 class AcquisitionMetrics:
     """Thread-safe, bounded metrics for physical read-only Modbus attempts."""
 
@@ -256,6 +290,7 @@ class AcquisitionMetrics:
                     "last_success_at": None,
                 },
             )
+            _observe_xjp_response(target, measurement)
             target["requests_total"] += 1
             if measurement.attempt > 1:
                 target["retry_attempts_total"] += 1
@@ -344,8 +379,13 @@ class AcquisitionMetrics:
             targets = []
             for _, target in sorted(self._targets.items()):
                 count = target["latency_count"]
+                responses = target.get("xjp60d_responses")
+                diagnostics = {}
+                if responses:
+                    diagnostics["xjp60d_responses"] = {k: dict(v) for k, v in responses.items()}
                 targets.append(
                     {
+                        **diagnostics,
                         "operation": target["operation"],
                         "bus": target["bus"],
                         "device_family": target["device_family"],

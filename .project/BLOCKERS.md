@@ -1,3 +1,7 @@
+## 2026-12-31 — XJP60D response diagnostics (#2536)
+
+Existing logs show terminal wrong-unit responses across multiple expected units. The physical cause and affected register role remain unconfirmed on site. Preserve the retired-bus configuration from #1513. CI, independent recovery and explicit site acceptance remain open.
+
 ## 2026-12-17 — SSD space: owner decisions and steady growth (#1877)
 
 Free space is 25.50 GiB on 2026-12-19 against a 20 GiB reserve. Backup Lite planning needs 28 GiB. [The audit record](https://github.com/eNgine9r/nexolab-platform/issues/1877) lists every item.

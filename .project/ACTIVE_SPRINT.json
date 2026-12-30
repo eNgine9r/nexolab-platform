@@ -304,6 +304,20 @@
       }
     },
     {
+      "issue": 2536,
+      "title": "XJP60D response diagnostics",
+      "branch": "fix/2536-xjp60d-response-diagnostics",
+      "lifecycle": "needs_validation",
+      "depends_on": [],
+      "scope": "A scheduled XJP60D poll now reports value and status counters separately, including rejected wrong-unit responses on the first attempt and on retries. The strict parser, timing, request count and failure behavior remain in place. See the [diagnostic procedure](../docs/operations/xjp60d-response-diagnostics.md).",
+      "evidence": {
+        "checks": {
+          "offline": "Six focused offline cases, 491 Device Agent tests and compilation passed. An isolated combined source check with the pacing and clock changes passed 503 tests. This is software evidence only."
+        },
+        "pending": "Existing logs show terminal wrong-unit responses across multiple expected units. The physical cause and affected register role remain unconfirmed on site. Preserve the retired-bus configuration from #1513. CI, independent recovery and explicit site acceptance remain open."
+      }
+    },
+    {
       "issue": 2529,
       "title": "SSD exporter preflight and recovery protection",
       "branch": "ops/2529-disk-alert-preflight",

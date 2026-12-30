@@ -1,3 +1,7 @@
+## 2026-12-31 — XJP60D response diagnostics (#2536)
+
+A scheduled XJP60D poll now reports value and status counters separately, including rejected wrong-unit responses on the first attempt and on retries. The strict parser, timing, request count and failure behavior remain in place. See the [diagnostic procedure](../docs/operations/xjp60d-response-diagnostics.md). Six focused offline cases, 491 Device Agent tests and compilation passed. An isolated combined source check with the pacing and clock changes passed 503 tests. This is software evidence only.
+
 ## 2026-12-17 — SSD audit, pending owner removals and an unplanned restart (#1877)
 
 [The audit record](https://github.com/eNgine9r/nexolab-platform/issues/1877) holds the full detail. Nothing below changed a production service.

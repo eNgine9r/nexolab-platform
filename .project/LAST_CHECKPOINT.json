@@ -52,6 +52,15 @@
     "plan": "0039 to 0046, no operator rows blocking rollback. No independent backup medium present. Recheck capacity and custody before the release window.",
     "actual_runtime": "doors_0039_2481"
   },
+  "p0_2536": {
+    "timestamp": "2026-12-30T23:11:20Z",
+    "issue": 2536,
+    "branch": "fix/2536-xjp60d-response-diagnostics",
+    "outcome": "A scheduled XJP60D poll now reports value and status counters separately, including rejected wrong-unit responses on the first attempt and on retries. The strict parser, timing, request count and failure behavior remain in place. See the [diagnostic procedure](../docs/operations/xjp60d-response-diagnostics.md).",
+    "verification": "Six focused offline cases, 491 Device Agent tests and compilation passed. An isolated combined source check with the pacing and clock changes passed 503 tests. This is software evidence only.",
+    "blocker": "Existing logs show terminal wrong-unit responses across multiple expected units. The physical cause and affected register role remain unconfirmed on site. Preserve the retired-bus configuration from #1513. CI, independent recovery and explicit site acceptance remain open.",
+    "next": "Compare role counters on the same commissioned lineage in an approved trial. Keep #2525 open until the hardware evidence covers both terminal errors and retries."
+  },
   "p0_2529": {
     "timestamp": "2026-12-29T07:53:56Z",
     "issue": 2529,
