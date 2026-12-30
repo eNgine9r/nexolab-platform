@@ -42,6 +42,14 @@ class ModbusProtocolError(ModbusError):
     """The slave returned a malformed, unexpected, or CRC-invalid frame."""
 
 
+class ModbusUnitMismatch(ModbusProtocolError):
+    """A CRC-checked response carrying an unexpected unit byte."""
+
+    def __init__(self, expected: int, received: int) -> None:
+        self.received = received
+        super().__init__(f"Unexpected Modbus unit: expected {expected}, received {received}")
+
+
 class ModbusExceptionResponse(ModbusError):
     def __init__(self, unit_id: int, function: int, exception_code: int) -> None:
         self.unit_id = unit_id
@@ -78,6 +86,7 @@ class ModbusRequestMeasurement:
     attempt: int
     outcome: str
     duration_seconds: float
+    mismatched_unit: int | None = None
 
 
 RequestObserver = Callable[[ModbusRequestMeasurement], None]
@@ -167,9 +176,7 @@ def parse_read_registers_response(
     if crc16(frame[:-2]) != int.from_bytes(frame[-2:], byteorder="little"):
         raise ModbusProtocolError("Modbus response CRC mismatch")
     if frame[0] != unit_id:
-        raise ModbusProtocolError(
-            f"Unexpected Modbus unit: expected {unit_id}, received {frame[0]}"
-        )
+        raise ModbusUnitMismatch(unit_id, frame[0])
 
     response_function = frame[1]
     if response_function == (function | 0x80):
@@ -337,6 +344,7 @@ class ModbusRTUClient:
         attempt: int,
         outcome: str,
         started_at: float,
+        mismatched_unit: int | None = None,
     ) -> None:
         if self._request_observer is None:
             return
@@ -352,6 +360,7 @@ class ModbusRTUClient:
             attempt=attempt,
             outcome=outcome,
             duration_seconds=max(0.0, time.monotonic() - started_at),
+            mismatched_unit=mismatched_unit,
         )
         try:
             self._request_observer(measurement)
@@ -457,7 +466,7 @@ class ModbusRTUClient:
                             started_at=request_started_at,
                         )
                     raise
-                except ModbusProtocolError:
+                except ModbusProtocolError as exc:
                     if request_attempted:
                         self._observe_request(
                             context=context,
@@ -467,6 +476,7 @@ class ModbusRTUClient:
                             count=count,
                             attempt=attempt,
                             outcome="protocol_error",
+                            mismatched_unit=exc.received if isinstance(exc, ModbusUnitMismatch) else None,
                             started_at=request_started_at,
                         )
                     raise

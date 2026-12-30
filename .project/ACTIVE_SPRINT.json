@@ -318,6 +318,21 @@
       }
     },
     {
+      "issue": 2536,
+      "title": "XJP60D response diagnostics",
+      "branch": "fix/2536-xjp60d-response-diagnostics",
+      "lifecycle": "needs_validation",
+      "depends_on": [],
+      "scope": "A scheduled XJP60D poll now reports value and status counters separately, including rejected wrong-unit responses on the first attempt and on retries. The latest mismatch records the requested unit alongside the received unit, even when a section keeps its ID after a base address change. The strict parser, timing, request count and failure behavior remain in place. See the [diagnostic procedure](../docs/operations/xjp60d-response-diagnostics.md).",
+      "evidence": {
+        "checks": {
+          "offline": "Seven focused offline cases, 492 Device Agent tests and compilation passed. An isolated combined source check with the pacing and clock changes passed 504 tests. This is software evidence only.",
+          "passive": "The installed reader recorded one terminal error during the 30-minute comparison. Retained logs also confirm wrong-unit rejections across multiple targets. The new counters are offline only. See [the passive baseline](https://github.com/eNgine9r/nexolab-platform/pull/2527#issuecomment-8238006212)."
+        },
+        "pending": "The physical source and affected register role are unknown. A new baseline is required after remapping. Preserve #1513 bindings. CI policy #2533, independent recovery and explicit site acceptance remain open."
+      }
+    },
+    {
       "issue": 2529,
       "title": "SSD exporter preflight and recovery protection",
       "branch": "ops/2529-disk-alert-preflight",

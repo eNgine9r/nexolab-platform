@@ -2,6 +2,10 @@
 
 Free space rose from about 20.12 to 20.48 GiB after the npm cache cleanup. The reserve is 20 GiB and the Backup Lite plan needs 28 GiB. APT and P1 have owner approval but still await administrative execution. Protect the trusted-browser rollback path before the broker operation. Keep P2, P3 and the expired inbox manifest untouched. No backup, data, image or retention change. Verify the outstanding APT and P1 actions by receipt and disk delta, then run only the Backup Lite capacity plan. A separate decision is needed for any further storage action.
 
+## 2026-12-31 — XJP60D response diagnostics (#2536)
+
+The physical source and affected register role are unknown. A new baseline is required after remapping. Preserve #1513 bindings. CI policy #2533, independent recovery and explicit site acceptance remain open.
+
 ## 2026-12-17 — SSD space: owner decisions and steady growth (#1877)
 
 Free space is 25.50 GiB on 2026-12-19 against a 20 GiB reserve. Backup Lite planning needs 28 GiB. [The audit record](https://github.com/eNgine9r/nexolab-platform/issues/1877) lists every item.
