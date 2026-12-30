@@ -44,8 +44,30 @@ class XjpResponseDiagnosticsTests(unittest.TestCase):
         self.assertEqual(roles["value"]["wrong_unit"], 0)
         self.assertEqual(roles["status"], {
             "attempts": 2, "retries": 1, "timeouts": 1, "successes": 0, "wrong_unit": 1,
-            "wrong_unit_on_retry": 1, "last_received_unit": 64, "last_mismatch_attempt": 2,
+            "wrong_unit_on_retry": 1, "last_expected_unit": 2, "last_received_unit": 64,
+            "last_mismatch_attempt": 2,
         })
+
+    def test_mismatch_keeps_the_requested_unit_when_the_section_address_changes(self):
+        reader = XJP60DReader(self.client)
+        self.port.responses = [
+            reply(8, 191), reply(8, 0x1100),
+            reply(32, 192), b"", reply(64, 0x1100),
+            reply(8, 193), reply(8, 0x1100),
+        ]
+        with self.normal():
+            self.assertEqual(read_section(reader, 7, 2).quality, "valid")
+            with self.assertRaisesRegex(ModbusProtocolError, "expected 32, received 64"):
+                read_section(reader, 31, 2)
+            self.assertEqual(read_section(reader, 7, 2).quality, "valid")
+        self.assertEqual([r[0] for r in self.port.writes], [8, 8, 32, 32, 32, 8, 8])
+        target = self.target()
+        self.assertEqual(target["requests_total"], 7)
+        status = target["xjp60d_responses"]["status"]
+        self.assertEqual((status["attempts"], status["successes"], status["wrong_unit_on_retry"]), (4, 2, 1))
+        self.assertEqual((status["last_expected_unit"], status["last_received_unit"]), (32, 64))
+        self.assertEqual(status["last_mismatch_attempt"], 2)
+        self.assertIsNone(target["xjp60d_responses"]["value"]["last_expected_unit"])
 
     def test_value_mismatch_does_not_issue_status_or_retry_and_survives_later_success(self):
         self.port.responses = [reply(65, 120), reply(2, 195), reply(2, 0x1100)]

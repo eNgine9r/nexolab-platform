@@ -1,6 +1,6 @@
 ## 2026-12-31 — XJP60D response diagnostics (#2536)
 
-Existing logs show terminal wrong-unit responses across multiple expected units. The physical cause and affected register role remain unconfirmed on site. Preserve the retired-bus configuration from #1513. CI, independent recovery and explicit site acceptance remain open.
+Existing logs show terminal wrong-unit responses across multiple expected units. The physical cause and affected register role remain unconfirmed on site. Start a new observation window after a mapping change. Preserve the retired-bus configuration from #1513. CI, independent recovery and explicit site acceptance remain open.
 
 ## 2026-12-17 — SSD space: owner decisions and steady growth (#1877)
 

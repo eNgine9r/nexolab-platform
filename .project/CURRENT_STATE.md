@@ -1,6 +1,6 @@
 ## 2026-12-31 — XJP60D response diagnostics (#2536)
 
-A scheduled XJP60D poll now reports value and status counters separately, including rejected wrong-unit responses on the first attempt and on retries. The strict parser, timing, request count and failure behavior remain in place. See the [diagnostic procedure](../docs/operations/xjp60d-response-diagnostics.md). Six focused offline cases, 491 Device Agent tests and compilation passed. An isolated combined source check with the pacing and clock changes passed 503 tests. This is software evidence only.
+A scheduled XJP60D poll now reports value and status counters separately, including rejected wrong-unit responses on the first attempt and on retries. The latest mismatch records the requested unit alongside the received unit, even when a section keeps its ID after a base address change. The strict parser, timing, request count and failure behavior remain in place. See the [diagnostic procedure](../docs/operations/xjp60d-response-diagnostics.md). Seven focused offline cases, 492 Device Agent tests and compilation passed. An isolated combined source check with the pacing and clock changes passed 504 tests. This is software evidence only.
 
 ## 2026-12-17 — SSD audit, pending owner removals and an unplanned restart (#1877)
 

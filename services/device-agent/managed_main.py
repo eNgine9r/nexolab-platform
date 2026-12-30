@@ -170,7 +170,7 @@ def _observe_xjp_response(target: dict[str, Any], request: ModbusRequestMeasurem
         roles[role] = {
             "attempts": 0, "retries": 0, "timeouts": 0, "successes": 0,
             "wrong_unit": 0, "wrong_unit_on_retry": 0,
-            "last_received_unit": None, "last_mismatch_attempt": None,
+            "last_expected_unit": None, "last_received_unit": None, "last_mismatch_attempt": None,
         }
     counts = roles[role]
     counts["attempts"] += 1
@@ -180,6 +180,8 @@ def _observe_xjp_response(target: dict[str, Any], request: ModbusRequestMeasurem
     if request.outcome == "protocol_error" and request.mismatched_unit is not None:
         counts["wrong_unit"] += 1
         counts["wrong_unit_on_retry"] += int(request.attempt > 1)
+        # A section can keep its logical target ID after a base address change.
+        counts["last_expected_unit"] = request.unit_id
         counts["last_received_unit"] = request.mismatched_unit
         counts["last_mismatch_attempt"] = request.attempt
 
